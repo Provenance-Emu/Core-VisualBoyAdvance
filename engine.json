@@ -2,7 +2,7 @@
   "module": "libvisualboyadvance",
   "compiler": "clang",
   "engine": "visualboyadvance-m",
-  "revision": "7261c761014366bacf37839ca3f54d0b4e078005",
+  "revision": "6378e206a9eb018099e182cf64ae89cac7a0b8fb",
   "license": [
     "visualboyadvance-m/doc/License.txt",
     "visualboyadvance-m/doc/gpl.txt"
@@ -35,6 +35,8 @@
     "visualboyadvance-m/src/core/base/image_util.cpp",
     "visualboyadvance-m/src/core/base/internal/file_util_internal.cpp",
     "visualboyadvance-m/src/core/base/internal/memgzio.c",
+    "visualboyadvance-m/src/core/base/null_sound_driver.cpp",
+    "visualboyadvance-m/src/core/base/script_hooks.cpp",
     "visualboyadvance-m/src/core/gba/gba.cpp",
     "visualboyadvance-m/src/core/gba/gbaCheatSearch.cpp",
     "visualboyadvance-m/src/core/gba/gbaCheats.cpp",
@@ -44,6 +46,7 @@
     "visualboyadvance-m/src/core/gba/gbaFlash.cpp",
     "visualboyadvance-m/src/core/gba/gbaGfx.cpp",
     "visualboyadvance-m/src/core/gba/gbaGlobals.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMgbaLog.cpp",
     "visualboyadvance-m/src/core/gba/gbaMode0.cpp",
     "visualboyadvance-m/src/core/gba/gbaMode1.cpp",
     "visualboyadvance-m/src/core/gba/gbaMode2.cpp",
@@ -52,6 +55,7 @@
     "visualboyadvance-m/src/core/gba/gbaMode5.cpp",
     "visualboyadvance-m/src/core/gba/gbaPrint.cpp",
     "visualboyadvance-m/src/core/gba/gbaRtc.cpp",
+    "visualboyadvance-m/src/core/gba/gbaScheduler.cpp",
     "visualboyadvance-m/src/core/gba/gbaSound.cpp",
     "visualboyadvance-m/src/core/gba/internal/gbaBios.cpp",
     "visualboyadvance-m/src/core/gba/internal/gbaEreader.cpp",

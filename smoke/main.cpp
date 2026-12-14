@@ -255,6 +255,39 @@ int main() {
         if (memcmp(g_workRAM, snapshot.wram.data(), snapshot.wram.size()) != 0) fail(13, "replayed WRAM differs");
     }
 
+    // A state from the 2.x core Provenance shipped before (version 10, without
+    // the v11/v12 DMA fields that sit just before internal RAM) still loads.
+    {
+        gzFile in = gzopen(state_path.c_str(), "rb");
+        if (!in) fail(16, "could not reopen the state");
+        std::vector<uint8_t> state;
+        uint8_t chunk[64 * 1024];
+        int n;
+        while ((n = gzread(in, chunk, sizeof(chunk))) > 0) state.insert(state.end(), chunk, chunk + n);
+        gzclose(in);
+        int32_t version = 0;
+        memcpy(&version, state.data(), sizeof(version));
+        if (version != SAVE_GAME_VERSION_12) fail(16, "the core no longer writes version 12 states");
+        const size_t dma_fields = 9 * sizeof(int32_t);
+        size_t iram_at = 0;
+        for (size_t at = dma_fields; at + saved_iram.size() <= state.size() && !iram_at; at++)
+            if (memcmp(state.data() + at, saved_iram.data(), saved_iram.size()) == 0) iram_at = at;
+        if (!iram_at) fail(16, "could not find internal RAM in the state");
+        state.erase(state.begin() + (std::ptrdiff_t)(iram_at - dma_fields), state.begin() + (std::ptrdiff_t)iram_at);
+        version = SAVE_GAME_VERSION_10;
+        memcpy(state.data(), &version, sizeof(version));
+        const std::string v10_path = dir + "/v10.sgm";
+        gzFile out = gzopen(v10_path.c_str(), "wb");
+        if (!out || gzwrite(out, state.data(), (unsigned)state.size()) != (int)state.size() || gzclose(out) != Z_OK)
+            fail(16, "could not write the version 10 state");
+        memset(g_internalRAM, 0, SIZE_IRAM);
+        if (pvvba::LoadState(v10_path, dir) != pvvba::StateLoadResult::Loaded)
+            fail(16, "a version 10 state did not load");
+        if (memcmp(g_internalRAM, saved_iram.data(), saved_iram.size()) != 0)
+            fail(16, "the version 10 state did not restore internal RAM");
+        unlink(v10_path.c_str());
+    }
+
     // The 1.8-state upgrade refuses data that is not the 1.8 counterpart of a 2.x state.
     std::vector<uint8_t> legacy(100);
     if (pvvba::UpgradeLegacyState(legacy, 100, 0)) fail(15, "UpgradeLegacyState accepted a bad length");
