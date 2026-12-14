@@ -109,5 +109,4 @@ release; depend on a version tag, not on the branch.
 ## License
 
 VBA-M is distributed under the GNU GPL version 2 or later; see
-`visualboyadvance-m/doc/License.txt` and `visualboyadvance-m/doc/gpl.txt`, which
-also ship inside the XCFramework.
+`visualboyadvance-m/LICENSE`, which also ships inside the XCFramework.

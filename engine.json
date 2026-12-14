@@ -4,8 +4,7 @@
   "engine": "visualboyadvance-m",
   "revision": "6378e206a9eb018099e182cf64ae89cac7a0b8fb",
   "license": [
-    "visualboyadvance-m/doc/License.txt",
-    "visualboyadvance-m/doc/gpl.txt"
+    "visualboyadvance-m/LICENSE"
   ],
   "flags": [
     "-DC_CORE",
