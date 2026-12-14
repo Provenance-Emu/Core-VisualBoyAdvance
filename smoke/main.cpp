@@ -329,10 +329,13 @@ int main() {
         if (legacy_end + growth > legacy18.size()) fail(16, "the state is too short for a cheat block");
         for (size_t at = legacy_end; at < legacy_end + growth; at++)
             if (legacy18[at] != 0) fail(16, "the cheat slots after slot 99 are not empty");
-        const std::vector<uint8_t> after_cheats(legacy18.begin() + (std::ptrdiff_t)(legacy_end + growth), legacy18.end());
         legacy18.erase(legacy18.begin() + (std::ptrdiff_t)legacy_end, legacy18.begin() + (std::ptrdiff_t)(legacy_end + growth));
-        if (!std::equal(after_cheats.begin(), after_cheats.end(), legacy18.end() - (std::ptrdiff_t)after_cheats.size()))
-            fail(16, "building the 1.8 state moved the data after the cheat block");
+        // After the cheat block comes the cartridge clock, stored as raw bytes.
+        // Give it a pattern no fresh state has, so a lost or shifted clock shows.
+        std::vector<uint8_t> after_cheats(legacy18.begin() + (std::ptrdiff_t)legacy_end, legacy18.end());
+        if (after_cheats.empty()) fail(16, "the state has no data after the cheat block");
+        for (size_t i = 0; i < after_cheats.size(); i++) after_cheats[i] = uint8_t(i * 7 + 1);
+        std::copy(after_cheats.begin(), after_cheats.end(), legacy18.begin() + (std::ptrdiff_t)legacy_end);
         memset(cheatsList, 0xA5, sizeof(cheatsList));
         load_older(legacy18, SAVE_GAME_VERSION_10, pvvba::StateLoadResult::LoadedLegacy, "a 1.8 state did not load");
         if (memcmp(cheatsList[99].desc, mark, sizeof(mark)) != 0) fail(16, "the 1.8 state's slot 99 moved");
@@ -340,6 +343,15 @@ int main() {
             static const CheatsData empty = {};
             if (memcmp(&cheatsList[slot], &empty, sizeof(empty)) != 0) fail(16, "the 1.8 upgrade left a new cheat slot set");
         }
+        // The clock pattern must survive the upgrade: write the loaded state
+        // again and compare its tail.
+        const std::string reread_path = dir + "/reread.sgm";
+        if (!CPUWriteState(reread_path.c_str())) fail(16, "could not write the upgraded state");
+        const std::vector<uint8_t> reread = read_state(reread_path);
+        unlink(reread_path.c_str());
+        if (reread.size() < after_cheats.size() ||
+            !std::equal(after_cheats.begin(), after_cheats.end(), reread.end() - (std::ptrdiff_t)after_cheats.size()))
+            fail(16, "the 1.8 upgrade changed the data after the cheat block");
         memset(cheatsList, 0, sizeof(cheatsList));
     }
 
