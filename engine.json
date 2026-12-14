@@ -1,0 +1,147 @@
+{
+  "module": "libvisualboyadvance",
+  "compiler": "clang",
+  "engine": "visualboyadvance-m",
+  "revision": "7261c761014366bacf37839ca3f54d0b4e078005",
+  "license": [
+    "visualboyadvance-m/doc/License.txt",
+    "visualboyadvance-m/doc/gpl.txt"
+  ],
+  "flags": [
+    "-DC_CORE",
+    "-DFINAL_VERSION",
+    "-DNO_LINK",
+    "-DTILED_RENDERING",
+    "-Wno-everything"
+  ],
+  "c_flags": [
+    "-std=c99"
+  ],
+  "cxx_flags": [
+    "-std=gnu++17"
+  ],
+  "includes": [
+    "visualboyadvance-m/src",
+    "visualboyadvance-m/third_party/include/stb"
+  ],
+  "sources": [
+    "visualboyadvance-m/src/core/apu/Blip_Buffer.cpp",
+    "visualboyadvance-m/src/core/apu/Effects_Buffer.cpp",
+    "visualboyadvance-m/src/core/apu/Gb_Apu.cpp",
+    "visualboyadvance-m/src/core/apu/Gb_Apu_State.cpp",
+    "visualboyadvance-m/src/core/apu/Gb_Oscs.cpp",
+    "visualboyadvance-m/src/core/apu/Multi_Buffer.cpp",
+    "visualboyadvance-m/src/core/base/file_util_common.cpp",
+    "visualboyadvance-m/src/core/base/image_util.cpp",
+    "visualboyadvance-m/src/core/base/internal/file_util_internal.cpp",
+    "visualboyadvance-m/src/core/base/internal/memgzio.c",
+    "visualboyadvance-m/src/core/gba/gba.cpp",
+    "visualboyadvance-m/src/core/gba/gbaCheatSearch.cpp",
+    "visualboyadvance-m/src/core/gba/gbaCheats.cpp",
+    "visualboyadvance-m/src/core/gba/gbaCpuArm.cpp",
+    "visualboyadvance-m/src/core/gba/gbaCpuThumb.cpp",
+    "visualboyadvance-m/src/core/gba/gbaEeprom.cpp",
+    "visualboyadvance-m/src/core/gba/gbaFlash.cpp",
+    "visualboyadvance-m/src/core/gba/gbaGfx.cpp",
+    "visualboyadvance-m/src/core/gba/gbaGlobals.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode0.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode1.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode2.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode3.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode4.cpp",
+    "visualboyadvance-m/src/core/gba/gbaMode5.cpp",
+    "visualboyadvance-m/src/core/gba/gbaPrint.cpp",
+    "visualboyadvance-m/src/core/gba/gbaRtc.cpp",
+    "visualboyadvance-m/src/core/gba/gbaSound.cpp",
+    "visualboyadvance-m/src/core/gba/internal/gbaBios.cpp",
+    "visualboyadvance-m/src/core/gba/internal/gbaEreader.cpp",
+    "visualboyadvance-m/src/core/gba/internal/gbaSram.cpp",
+    "provenance/file_util_provenance.cpp",
+    "provenance/legacy_state.cpp"
+  ],
+  "headers": {
+    "visualboyadvance-m/src/core/base/message.h": "visualboyadvance/core/base/message.h",
+    "visualboyadvance-m/src/core/base/sound_driver.h": "visualboyadvance/core/base/sound_driver.h",
+    "visualboyadvance-m/src/core/base/system.h": "visualboyadvance/core/base/system.h",
+    "visualboyadvance-m/src/core/base/file_util.h": "visualboyadvance/core/base/file_util.h",
+    "visualboyadvance-m/src/core/base/port.h": "visualboyadvance/core/base/port.h",
+    "visualboyadvance-m/src/core/base/sizes.h": "visualboyadvance/core/base/sizes.h",
+    "visualboyadvance-m/src/core/base/image_util.h": "visualboyadvance/core/base/image_util.h",
+    "visualboyadvance-m/src/core/gba/gba.h": "visualboyadvance/core/gba/gba.h",
+    "visualboyadvance-m/src/core/gba/gbaCheats.h": "visualboyadvance/core/gba/gbaCheats.h",
+    "visualboyadvance-m/src/core/gba/gbaCheatSearch.h": "visualboyadvance/core/gba/gbaCheatSearch.h",
+    "visualboyadvance-m/src/core/gba/gbaEeprom.h": "visualboyadvance/core/gba/gbaEeprom.h",
+    "visualboyadvance-m/src/core/gba/gbaFlash.h": "visualboyadvance/core/gba/gbaFlash.h",
+    "visualboyadvance-m/src/core/gba/gbaGlobals.h": "visualboyadvance/core/gba/gbaGlobals.h",
+    "visualboyadvance-m/src/core/gba/gbaPrint.h": "visualboyadvance/core/gba/gbaPrint.h",
+    "visualboyadvance-m/src/core/gba/gbaRtc.h": "visualboyadvance/core/gba/gbaRtc.h",
+    "visualboyadvance-m/src/core/gba/gbaSound.h": "visualboyadvance/core/gba/gbaSound.h",
+    "provenance/legacy_state.h": "visualboyadvance/provenance/legacy_state.h"
+  },
+  "header_rewrites": {
+    "visualboyadvance/core/base/system.h": [
+      [
+        "#include \"core/base/sound_driver.h\"",
+        "#include \"sound_driver.h\""
+      ]
+    ],
+    "visualboyadvance/core/base/file_util.h": [
+      [
+        "#include \"core/base/system.h\"",
+        "#include \"system.h\""
+      ]
+    ],
+    "visualboyadvance/core/gba/gba.h": [
+      [
+        "#include \"core/base/system.h\"",
+        "#include \"../base/system.h\""
+      ]
+    ],
+    "visualboyadvance/core/gba/gbaCheats.h": [
+      [
+        "#include \"core/base/system.h\"",
+        "#include \"../base/system.h\""
+      ]
+    ],
+    "visualboyadvance/core/gba/gbaGlobals.h": [
+      [
+        "#include \"core/gba/gba.h\"",
+        "#include \"gba.h\""
+      ]
+    ]
+  },
+  "module_requires": [
+    "cplusplus"
+  ],
+  "module_headers": [
+    "visualboyadvance/core/base/message.h",
+    "visualboyadvance/core/base/sound_driver.h",
+    "visualboyadvance/core/base/system.h",
+    "visualboyadvance/core/base/file_util.h",
+    "visualboyadvance/core/base/port.h",
+    "visualboyadvance/core/base/sizes.h",
+    "visualboyadvance/core/base/image_util.h",
+    "visualboyadvance/core/gba/gba.h",
+    "visualboyadvance/core/gba/gbaCheats.h",
+    "visualboyadvance/core/gba/gbaCheatSearch.h",
+    "visualboyadvance/core/gba/gbaEeprom.h",
+    "visualboyadvance/core/gba/gbaFlash.h",
+    "visualboyadvance/core/gba/gbaGlobals.h",
+    "visualboyadvance/core/gba/gbaPrint.h",
+    "visualboyadvance/core/gba/gbaRtc.h",
+    "visualboyadvance/core/gba/gbaSound.h",
+    "visualboyadvance/provenance/legacy_state.h"
+  ],
+  "smoke": "smoke/main.cpp",
+  "smoke_flags": [
+    "-std=gnu++17",
+    "-DC_CORE",
+    "-DFINAL_VERSION",
+    "-DNO_LINK",
+    "-DTILED_RENDERING"
+  ],
+  "link": [
+    "c++",
+    "z"
+  ]
+}
