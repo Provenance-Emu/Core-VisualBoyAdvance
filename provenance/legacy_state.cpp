@@ -26,6 +26,22 @@ constexpr size_t kTailSearchWindow = 1024;
 // Marker written as `cheatsNumber` while probing the current layout.
 constexpr int kCheatsNumberProbe = 0x5EC7A1E5;
 
+// Bytes each older 2.x state version lacks next to the current one. Upstream
+// reads every version from 1 up, but the layout probe only measures the
+// current one, so a state from an older 2.x build is recognised by its version
+// and this offset. v11 added the DMA latch block (4 ints + 4 words), v12 the
+// DMA3 video-capture flag. A new upstream version must be added here: until it
+// is, the build stops at this assert rather than refusing existing saves.
+static_assert(SAVE_GAME_VERSION == SAVE_GAME_VERSION_12,
+              "add the new SAVE_GAME_VERSION's layout to kOlderVersionShortfall");
+constexpr struct {
+    int version;
+    size_t shortfall;
+} kOlderVersionShortfall[] = {
+    {SAVE_GAME_VERSION_10, 9 * sizeof(int32_t)},
+    {SAVE_GAME_VERSION_11, sizeof(int32_t)},
+};
+
 // Largest state the layout probe accepts. A GBA state is well under 1 MB.
 constexpr size_t kMaxStateLength = 16 * 1024 * 1024;
 
@@ -132,13 +148,39 @@ StateLoadResult LoadState(const std::string& path, const std::string& scratchDir
         return StateLoadResult::ReadFailed;
     }
 
-    if (state.size() == currentLength) {
+    int32_t version = 0;
+    if (state.size() >= sizeof(version)) {
+        memcpy(&version, state.data(), sizeof(version));
+    }
+    // The length this state's version would have for the running game.
+    size_t expectedLength = currentLength;
+    if (version != SAVE_GAME_VERSION) {
+        expectedLength = 0;
+        for (const auto& older : kOlderVersionShortfall) {
+            if (older.version == version) {
+                expectedLength = currentLength - older.shortfall;
+            }
+        }
+        if (expectedLength == 0) {
+            log("Save state has version %d; this core reads %d to %d\n",
+                (int)version, (int)SAVE_GAME_VERSION_10, (int)SAVE_GAME_VERSION);
+            return StateLoadResult::Incompatible;
+        }
+    }
+
+    if (state.size() == expectedLength) {
         return CPUReadState(path.c_str()) ? StateLoadResult::Loaded : StateLoadResult::CoreRejected;
     }
 
-    if (!UpgradeLegacyState(state, currentLength, tailLength)) {
-        log("Save state is %zu bytes uncompressed; expected %zu (2.x) or %zu (1.8)\n",
-            state.size(), currentLength, currentLength - kLegacyCheatGrowth);
+    // 1.8 states are version 10 with the smaller cheat block.
+    if (version != SAVE_GAME_VERSION_10 || !UpgradeLegacyState(state, expectedLength, tailLength)) {
+        if (version == SAVE_GAME_VERSION_10) {
+            log("Save state (version %d) is %zu bytes uncompressed; expected %zu (2.x) or %zu (1.8)\n",
+                (int)version, state.size(), expectedLength, expectedLength - kLegacyCheatGrowth);
+        } else {
+            log("Save state (version %d) is %zu bytes uncompressed; expected %zu\n",
+                (int)version, state.size(), expectedLength);
+        }
         return StateLoadResult::Incompatible;
     }
 

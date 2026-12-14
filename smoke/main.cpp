@@ -11,7 +11,9 @@
 #include <visualboyadvance/core/gba/gbaSound.h>
 #include <visualboyadvance/provenance/legacy_state.h>
 
+#include <algorithm>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -253,6 +255,104 @@ int main() {
         if (frame != snapshot.pixels) fail(12, "replayed video differs");
         if (memcmp(g_internalRAM, snapshot.iram.data(), snapshot.iram.size()) != 0) fail(13, "replayed IRAM differs");
         if (memcmp(g_workRAM, snapshot.wram.data(), snapshot.wram.size()) != 0) fail(13, "replayed WRAM differs");
+    }
+
+    // States from the cores Provenance shipped before still load: 2.x version 10
+    // (without the nine v11/v12 DMA ints just before internal RAM), version 11
+    // (without the v12 DMA3 flag, the int just before internal RAM), and 1.8
+    // (version 10 with 100 cheat slots instead of MAX_CHEATS).
+    {
+        auto read_state = [](const std::string &path) {
+            gzFile in = gzopen(path.c_str(), "rb");
+            if (!in) fail(16, "could not reopen the state");
+            std::vector<uint8_t> bytes;
+            uint8_t chunk[64 * 1024];
+            int n;
+            while ((n = gzread(in, chunk, sizeof(chunk))) > 0) bytes.insert(bytes.end(), chunk, chunk + n);
+            if (n < 0 || gzclose(in) != Z_OK || bytes.size() < sizeof(int32_t)) fail(16, "could not read the state back");
+            return bytes;
+        };
+        const size_t dma_fields = 9 * sizeof(int32_t);
+        // Internal RAM follows the DMA fields; it holds what the last load restored.
+        auto find_iram = [&](const std::vector<uint8_t> &bytes) {
+            for (size_t at = dma_fields; at + saved_iram.size() <= bytes.size(); at++)
+                if (memcmp(bytes.data() + at, saved_iram.data(), saved_iram.size()) == 0) return at;
+            fail(16, "could not find internal RAM in the state");
+            return size_t(0);
+        };
+        std::vector<uint8_t> state = read_state(state_path);
+        int32_t version = 0;
+        memcpy(&version, state.data(), sizeof(version));
+        if (version != SAVE_GAME_VERSION_12) fail(16, "the core no longer writes version 12 states");
+        const size_t iram_at = find_iram(state);
+
+        // Writes `older` as a state file, loads it and checks internal RAM came back.
+        auto load_older = [&](std::vector<uint8_t> older, int32_t older_version, pvvba::StateLoadResult want,
+                              const char *what) {
+            memcpy(older.data(), &older_version, sizeof(older_version));
+            const std::string older_path = dir + "/older.sgm";
+            gzFile out = gzopen(older_path.c_str(), "wb");
+            if (!out || gzwrite(out, older.data(), (unsigned)older.size()) != (int)older.size() || gzclose(out) != Z_OK)
+                fail(16, what);
+            memset(g_internalRAM, 0, SIZE_IRAM);
+            if (pvvba::LoadState(older_path, dir) != want) fail(16, what);
+            if (memcmp(g_internalRAM, saved_iram.data(), saved_iram.size()) != 0) fail(16, what);
+            unlink(older_path.c_str());
+        };
+
+        std::vector<uint8_t> v11 = state;
+        v11.erase(v11.begin() + (std::ptrdiff_t)(iram_at - sizeof(int32_t)), v11.begin() + (std::ptrdiff_t)iram_at);
+        load_older(v11, SAVE_GAME_VERSION_11, pvvba::StateLoadResult::Loaded, "a version 11 state did not load");
+
+        std::vector<uint8_t> v10 = state;
+        v10.erase(v10.begin() + (std::ptrdiff_t)(iram_at - dma_fields), v10.begin() + (std::ptrdiff_t)iram_at);
+        load_older(v10, SAVE_GAME_VERSION_10, pvvba::StateLoadResult::Loaded, "a version 10 state did not load");
+
+        // 1.8: version 10 with 100 cheat slots instead of MAX_CHEATS. Mark the last
+        // legacy slot, write a state, drop the slots after it, and check the
+        // upgrade puts the mark back in slot 99 with empty slots after it.
+        static const char mark[] = "PV-LEGACY-SLOT-99";
+        memcpy(cheatsList[99].desc, mark, sizeof(mark));
+        const std::string cheat_path = dir + "/cheat.sgm";
+        if (!CPUWriteState(cheat_path.c_str())) fail(16, "could not write the cheat state");
+        memset(&cheatsList[99], 0, sizeof(CheatsData));
+        std::vector<uint8_t> legacy18 = read_state(cheat_path);
+        unlink(cheat_path.c_str());
+        size_t at_iram = find_iram(legacy18);
+        legacy18.erase(legacy18.begin() + (std::ptrdiff_t)(at_iram - dma_fields), legacy18.begin() + (std::ptrdiff_t)at_iram);
+        size_t mark_at = 0;
+        for (size_t at = 0; at + sizeof(mark) <= legacy18.size() && !mark_at; at++)
+            if (memcmp(legacy18.data() + at, mark, sizeof(mark)) == 0) mark_at = at;
+        if (!mark_at) fail(16, "could not find the cheat mark in the state");
+        const size_t legacy_end = mark_at - offsetof(CheatsData, desc) + sizeof(CheatsData);
+        const size_t growth = (MAX_CHEATS - 100) * sizeof(CheatsData);
+        if (legacy_end + growth > legacy18.size()) fail(16, "the state is too short for a cheat block");
+        for (size_t at = legacy_end; at < legacy_end + growth; at++)
+            if (legacy18[at] != 0) fail(16, "the cheat slots after slot 99 are not empty");
+        legacy18.erase(legacy18.begin() + (std::ptrdiff_t)legacy_end, legacy18.begin() + (std::ptrdiff_t)(legacy_end + growth));
+        // After the cheat block comes the cartridge clock, stored as raw bytes.
+        // Give it a pattern no fresh state has, so a lost or shifted clock shows.
+        std::vector<uint8_t> after_cheats(legacy18.begin() + (std::ptrdiff_t)legacy_end, legacy18.end());
+        if (after_cheats.empty()) fail(16, "the state has no data after the cheat block");
+        for (size_t i = 0; i < after_cheats.size(); i++) after_cheats[i] = uint8_t(i * 7 + 1);
+        std::copy(after_cheats.begin(), after_cheats.end(), legacy18.begin() + (std::ptrdiff_t)legacy_end);
+        memset(cheatsList, 0xA5, sizeof(cheatsList));
+        load_older(legacy18, SAVE_GAME_VERSION_10, pvvba::StateLoadResult::LoadedLegacy, "a 1.8 state did not load");
+        if (memcmp(cheatsList[99].desc, mark, sizeof(mark)) != 0) fail(16, "the 1.8 state's slot 99 moved");
+        for (size_t slot = 100; slot < MAX_CHEATS; slot++) {
+            static const CheatsData empty = {};
+            if (memcmp(&cheatsList[slot], &empty, sizeof(empty)) != 0) fail(16, "the 1.8 upgrade left a new cheat slot set");
+        }
+        // The clock pattern must survive the upgrade: write the loaded state
+        // again and compare its tail.
+        const std::string reread_path = dir + "/reread.sgm";
+        if (!CPUWriteState(reread_path.c_str())) fail(16, "could not write the upgraded state");
+        const std::vector<uint8_t> reread = read_state(reread_path);
+        unlink(reread_path.c_str());
+        if (reread.size() < after_cheats.size() ||
+            !std::equal(after_cheats.begin(), after_cheats.end(), reread.end() - (std::ptrdiff_t)after_cheats.size()))
+            fail(16, "the 1.8 upgrade changed the data after the cheat block");
+        memset(cheatsList, 0, sizeof(cheatsList));
     }
 
     // The 1.8-state upgrade refuses data that is not the 1.8 counterpart of a 2.x state.
