@@ -20,6 +20,7 @@
 #include <vector>
 
 #include <unistd.h>
+#include <zlib.h>
 
 static void fail(int code, const char *what) {
     fprintf(stderr, "smoke: %s\n", what);
@@ -227,6 +228,21 @@ int main() {
     g_paletteRAM[0] = g_paletteRAM[1] = 0;
     run_frame();
     expect_colour(systemColorMap32[0], 10, "the backdrop did not turn black");
+
+    // A missing save fails to read; one that inflates past the layout is incompatible.
+    if (pvvba::LoadState(dir + "/missing.sgm", dir) != pvvba::StateLoadResult::ReadFailed)
+        fail(9, "a missing state did not report ReadFailed");
+    {
+        const std::string big_path = dir + "/big.sgm";
+        gzFile big = gzopen(big_path.c_str(), "wb");
+        if (!big) fail(9, "could not write the oversized state");
+        const std::vector<uint8_t> zeros(4 * 1024 * 1024);
+        gzwrite(big, zeros.data(), (unsigned)zeros.size());
+        gzclose(big);
+        if (pvvba::LoadState(big_path, dir) != pvvba::StateLoadResult::Incompatible)
+            fail(9, "an oversized state did not report Incompatible");
+        unlink(big_path.c_str());
+    }
 
     // Load the state through Provenance's loader, which also checks its layout.
     if (pvvba::LoadState(state_path, dir) != pvvba::StateLoadResult::Loaded) fail(9, "pvvba::LoadState failed");

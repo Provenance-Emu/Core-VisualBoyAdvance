@@ -29,12 +29,14 @@ constexpr int kCheatsNumberProbe = 0x5EC7A1E5;
 // Largest state the layout probe accepts. A GBA state is well under 1 MB.
 constexpr size_t kMaxStateLength = 16 * 1024 * 1024;
 
-// Decompresses `path` into `out`, failing once the output would pass `limit`
-// so a crafted file can't exhaust memory.
-bool GunzipFile(const std::string& path, std::vector<uint8_t>& out, size_t limit) {
+enum class GunzipResult { Ok, ReadFailed, TooLarge };
+
+// Decompresses `path` into `out`, stopping with TooLarge once the output would
+// pass `limit` so a crafted file can't exhaust memory.
+GunzipResult GunzipFile(const std::string& path, std::vector<uint8_t>& out, size_t limit) {
     gzFile in = gzopen(path.c_str(), "rb");
     if (!in) {
-        return false;
+        return GunzipResult::ReadFailed;
     }
     out.clear();
     uint8_t chunk[64 * 1024];
@@ -42,12 +44,12 @@ bool GunzipFile(const std::string& path, std::vector<uint8_t>& out, size_t limit
     while ((n = gzread(in, chunk, sizeof(chunk))) > 0) {
         if ((size_t)n > limit - out.size()) {
             gzclose(in);
-            return false;
+            return GunzipResult::TooLarge;
         }
         out.insert(out.end(), chunk, chunk + n);
     }
     gzclose(in);
-    return n == 0;
+    return n == 0 ? GunzipResult::Ok : GunzipResult::ReadFailed;
 }
 
 bool GzipFile(const std::string& path, const std::vector<uint8_t>& data) {
@@ -78,7 +80,7 @@ bool ProbeLayout(const std::string& scratchDirectory, size_t& length, size_t& ta
     cheatsNumber = savedCheatsNumber;
 
     std::vector<uint8_t> probe;
-    const bool read = wrote && GunzipFile(probePath, probe, kMaxStateLength);
+    const bool read = wrote && GunzipFile(probePath, probe, kMaxStateLength) == GunzipResult::Ok;
     unlink(probePath.c_str());
     if (!read) {
         return false;
@@ -110,8 +112,23 @@ StateLoadResult LoadState(const std::string& path, const std::string& scratchDir
     std::vector<uint8_t> state;
     size_t currentLength = 0;
     size_t tailLength = 0;
+    // Don't write a probe state for a save that can't be read.
+    if (FILE* save = fopen(path.c_str(), "rb")) {
+        fclose(save);
+    } else {
+        return StateLoadResult::ReadFailed;
+    }
     // Probe first so the save is never decompressed past the current layout's length.
-    if (!ProbeLayout(scratchDirectory, currentLength, tailLength) || !GunzipFile(path, state, currentLength)) {
+    if (!ProbeLayout(scratchDirectory, currentLength, tailLength)) {
+        return StateLoadResult::ReadFailed;
+    }
+    switch (GunzipFile(path, state, currentLength)) {
+    case GunzipResult::Ok:
+        break;
+    case GunzipResult::TooLarge:
+        log("Save state is larger than the %zu bytes the current layout uses\n", currentLength);
+        return StateLoadResult::Incompatible;
+    case GunzipResult::ReadFailed:
         return StateLoadResult::ReadFailed;
     }
 
