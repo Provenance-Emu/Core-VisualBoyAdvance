@@ -255,8 +255,10 @@ int main() {
         if (memcmp(g_workRAM, snapshot.wram.data(), snapshot.wram.size()) != 0) fail(13, "replayed WRAM differs");
     }
 
-    // A state from the 2.x core Provenance shipped before (version 10, without
-    // the v11/v12 DMA fields that sit just before internal RAM) still loads.
+    // States from the cores Provenance shipped before still load: 2.x version 10
+    // (without the nine v11/v12 DMA ints just before internal RAM), version 11
+    // (without the v12 DMA3 flag, the int just before internal RAM), and 1.8
+    // (version 10 with 100 cheat slots instead of MAX_CHEATS).
     {
         gzFile in = gzopen(state_path.c_str(), "rb");
         if (!in) fail(16, "could not reopen the state");
@@ -264,7 +266,7 @@ int main() {
         uint8_t chunk[64 * 1024];
         int n;
         while ((n = gzread(in, chunk, sizeof(chunk))) > 0) state.insert(state.end(), chunk, chunk + n);
-        gzclose(in);
+        if (n < 0 || gzclose(in) != Z_OK || state.size() < sizeof(int32_t)) fail(16, "could not read the state back");
         int32_t version = 0;
         memcpy(&version, state.data(), sizeof(version));
         if (version != SAVE_GAME_VERSION_12) fail(16, "the core no longer writes version 12 states");
@@ -273,19 +275,39 @@ int main() {
         for (size_t at = dma_fields; at + saved_iram.size() <= state.size() && !iram_at; at++)
             if (memcmp(state.data() + at, saved_iram.data(), saved_iram.size()) == 0) iram_at = at;
         if (!iram_at) fail(16, "could not find internal RAM in the state");
-        state.erase(state.begin() + (std::ptrdiff_t)(iram_at - dma_fields), state.begin() + (std::ptrdiff_t)iram_at);
-        version = SAVE_GAME_VERSION_10;
-        memcpy(state.data(), &version, sizeof(version));
-        const std::string v10_path = dir + "/v10.sgm";
-        gzFile out = gzopen(v10_path.c_str(), "wb");
-        if (!out || gzwrite(out, state.data(), (unsigned)state.size()) != (int)state.size() || gzclose(out) != Z_OK)
-            fail(16, "could not write the version 10 state");
-        memset(g_internalRAM, 0, SIZE_IRAM);
-        if (pvvba::LoadState(v10_path, dir) != pvvba::StateLoadResult::Loaded)
-            fail(16, "a version 10 state did not load");
-        if (memcmp(g_internalRAM, saved_iram.data(), saved_iram.size()) != 0)
-            fail(16, "the version 10 state did not restore internal RAM");
-        unlink(v10_path.c_str());
+
+        // Writes `older` as a state file, loads it and checks internal RAM came back.
+        auto load_older = [&](std::vector<uint8_t> older, int32_t older_version, pvvba::StateLoadResult want,
+                              const char *what) {
+            memcpy(older.data(), &older_version, sizeof(older_version));
+            const std::string older_path = dir + "/older.sgm";
+            gzFile out = gzopen(older_path.c_str(), "wb");
+            if (!out || gzwrite(out, older.data(), (unsigned)older.size()) != (int)older.size() || gzclose(out) != Z_OK)
+                fail(16, what);
+            memset(g_internalRAM, 0, SIZE_IRAM);
+            if (pvvba::LoadState(older_path, dir) != want) fail(16, what);
+            if (memcmp(g_internalRAM, saved_iram.data(), saved_iram.size()) != 0) fail(16, what);
+            unlink(older_path.c_str());
+        };
+
+        std::vector<uint8_t> v11 = state;
+        v11.erase(v11.begin() + (std::ptrdiff_t)(iram_at - sizeof(int32_t)), v11.begin() + (std::ptrdiff_t)iram_at);
+        load_older(v11, SAVE_GAME_VERSION_11, pvvba::StateLoadResult::Loaded, "a version 11 state did not load");
+
+        std::vector<uint8_t> v10 = state;
+        v10.erase(v10.begin() + (std::ptrdiff_t)(iram_at - dma_fields), v10.begin() + (std::ptrdiff_t)iram_at);
+        load_older(v10, SAVE_GAME_VERSION_10, pvvba::StateLoadResult::Loaded, "a version 10 state did not load");
+
+        // No cheats are set, so the cheat slots 1.8 lacked are zeros near the end
+        // (only the RTC block, well under 1 KB, follows them): drop that many.
+        const size_t growth = (MAX_CHEATS - 100) * sizeof(CheatsData);
+        if (v10.size() < growth + 1024) fail(16, "the state is too short for a cheat block");
+        const size_t cut_end = v10.size() - 1024;
+        for (size_t at = cut_end - growth; at < cut_end; at++)
+            if (v10[at] != 0) fail(16, "the cheat slots are not where the 1.8 test expects");
+        std::vector<uint8_t> legacy18 = v10;
+        legacy18.erase(legacy18.begin() + (std::ptrdiff_t)(cut_end - growth), legacy18.begin() + (std::ptrdiff_t)cut_end);
+        load_older(legacy18, SAVE_GAME_VERSION_10, pvvba::StateLoadResult::LoadedLegacy, "a 1.8 state did not load");
     }
 
     // The 1.8-state upgrade refuses data that is not the 1.8 counterpart of a 2.x state.
