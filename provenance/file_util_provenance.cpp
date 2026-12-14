@@ -85,7 +85,7 @@ uint8_t* utilLoad(const char* file, bool (*accept)(const char*), uint8_t* data, 
     if (size == 0)
         size = fileSize;
 
-    if (size > MAX_CART_SIZE) {
+    if (size < 0 || size > MAX_CART_SIZE) {
         fclose(fp);
         return NULL;
     }
@@ -94,7 +94,9 @@ uint8_t* utilLoad(const char* file, bool (*accept)(const char*), uint8_t* data, 
 
     if (image == NULL) {
         // allocate buffer memory if none was passed to the function
-        image = (uint8_t*)malloc(utilGetSize(size));
+        // The whole file is read below, so the buffer must hold it even when
+        // the caller asked for less.
+        image = (uint8_t*)malloc(utilGetSize(size > fileSize ? size : fileSize));
         if (image == NULL) {
             fclose(fp);
             systemMessage(MSG_OUT_OF_MEMORY, N_("Failed to allocate memory for %s"), "data");

@@ -26,7 +26,12 @@ constexpr size_t kTailSearchWindow = 1024;
 // Marker written as `cheatsNumber` while probing the current layout.
 constexpr int kCheatsNumberProbe = 0x5EC7A1E5;
 
-bool GunzipFile(const std::string& path, std::vector<uint8_t>& out) {
+// Largest state the layout probe accepts. A GBA state is well under 1 MB.
+constexpr size_t kMaxStateLength = 16 * 1024 * 1024;
+
+// Decompresses `path` into `out`, failing once the output would pass `limit`
+// so a crafted file can't exhaust memory.
+bool GunzipFile(const std::string& path, std::vector<uint8_t>& out, size_t limit) {
     gzFile in = gzopen(path.c_str(), "rb");
     if (!in) {
         return false;
@@ -35,6 +40,10 @@ bool GunzipFile(const std::string& path, std::vector<uint8_t>& out) {
     uint8_t chunk[64 * 1024];
     int n;
     while ((n = gzread(in, chunk, sizeof(chunk))) > 0) {
+        if ((size_t)n > limit - out.size()) {
+            gzclose(in);
+            return false;
+        }
         out.insert(out.end(), chunk, chunk + n);
     }
     gzclose(in);
@@ -69,7 +78,7 @@ bool ProbeLayout(const std::string& scratchDirectory, size_t& length, size_t& ta
     cheatsNumber = savedCheatsNumber;
 
     std::vector<uint8_t> probe;
-    const bool read = wrote && GunzipFile(probePath, probe);
+    const bool read = wrote && GunzipFile(probePath, probe, kMaxStateLength);
     unlink(probePath.c_str());
     if (!read) {
         return false;
@@ -101,7 +110,8 @@ StateLoadResult LoadState(const std::string& path, const std::string& scratchDir
     std::vector<uint8_t> state;
     size_t currentLength = 0;
     size_t tailLength = 0;
-    if (!GunzipFile(path, state) || !ProbeLayout(scratchDirectory, currentLength, tailLength)) {
+    // Probe first so the save is never decompressed past the current layout's length.
+    if (!ProbeLayout(scratchDirectory, currentLength, tailLength) || !GunzipFile(path, state, currentLength)) {
         return StateLoadResult::ReadFailed;
     }
 
