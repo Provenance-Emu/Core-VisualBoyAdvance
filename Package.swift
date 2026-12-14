@@ -11,8 +11,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "libvisualboyadvance",
-            url: "https://github.com/Provenance-Emu/Core-VisualBoyAdvance/releases/download/v0.1.0/libvisualboyadvance.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            url: "https://github.com/Provenance-Emu/Core-VisualBoyAdvance/releases/download/v0.1.1/libvisualboyadvance.xcframework.zip",
+            checksum: "d7091e52bd0e0129fb30efd88b3cd992f98cb0dc88f2006a0f73a2f1a55e9d0b"
         )
     ]
 )
